@@ -1,0 +1,22 @@
+name: zz
+on: push
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix: {src: [with, without], php: ['7.4', '8.5']}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 3}
+      - uses: shivammathur/setup-php@v2
+        with: {php-version: "${{ matrix.php }}", coverage: none}
+      - run: |
+          set +e
+          [ ${{ matrix.src }} = without ] && git checkout -q HEAD~2 -- src
+          composer update -q --no-progress 2>&1 | tail -3
+          vendor/bin/phpunit tests/Fixer/Import tests/Tokenizer/Analyzer > t.log 2>&1; echo "TRY phpunit $?"; grep -E '^(Tests|OK|[0-9]+\))' t.log | sed 's/^/TRY /'
+          if [ ${{ matrix.src }}${{ matrix.php }} = with8.5 ]; then
+            rm t.log; php php-cs-fixer check --config=.php-cs-fixer.dist.php src/Fixer/Import/GroupImportFixer.php tests/Fixer/Import/GroupImportFixerTest.php 2>&1 | tail -4 | sed 's/^/TRY cs /'
+            composer install -q --working-dir=dev-tools 2>&1 | tail -2; dev-tools/vendor/bin/phpstan analyse --no-progress --memory-limit=3G src/Fixer/Import/GroupImportFixer.php 2>&1 | tail -15 | sed 's/^/TRY stan /'
+          fi
